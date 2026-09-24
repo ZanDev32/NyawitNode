@@ -12,11 +12,31 @@ WORKDIR /app
 
 COPY . .
 
-RUN mkdir /etc/init.d/
-
 RUN apk add --no-cache curl unzip
 
-RUN curl -L https://github.com/XTLS/Xray-install/raw/main/alpinelinux/install-release.sh | ash
+RUN ARCH="$(uname -m)" && \
+    case "$ARCH" in \
+      x86_64)   MACHINE='64' ;; \
+      aarch64)  MACHINE='arm64-v8a' ;; \
+      armv7l)   MACHINE='arm32-v7a' ;; \
+      armv6l)   MACHINE='arm32-v6' ;; \
+      riscv64)  MACHINE='riscv64' ;; \
+      s390x)    MACHINE='s390x' ;; \
+      *) echo "unsupported arch: $ARCH" && exit 1 ;; \
+    esac && \
+    TMP_DIR="$(mktemp -d)" && \
+    ZIP_FILE="${TMP_DIR}/Xray-linux-${MACHINE}.zip" && \
+    curl -fsSL -o "$ZIP_FILE" "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-${MACHINE}.zip" && \
+    unzip -q "$ZIP_FILE" -d "$TMP_DIR" && \
+    install -m 755 "${TMP_DIR}/xray" /usr/local/bin/xray && \
+    install -d /usr/local/share/xray/ && \
+    install -m 644 "${TMP_DIR}/geoip.dat" /usr/local/share/xray/geoip.dat && \
+    install -m 644 "${TMP_DIR}/geosite.dat" /usr/local/share/xray/geosite.dat && \
+    rm -rf "$TMP_DIR"
+
+ENV XRAY_EXECUTABLE_PATH=/usr/local/bin/xray \
+    XRAY_ASSETS_PATH=/usr/local/share/xray \
+    XRAY_CONFIG_PATH=/etc/xray/config.json
 
 RUN apk add --no-cache alpine-sdk libffi-dev && pip install --no-cache-dir -r /app/requirements.txt && apk del -r alpine-sdk libffi-dev curl unzip
 
